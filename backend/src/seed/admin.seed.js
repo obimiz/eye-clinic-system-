@@ -6,12 +6,13 @@
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import User from "../models/user.model.js";
+import { getMongoUri } from "../config/database.js";
  
 dotenv.config({ path: "./.env" });
  
 const seedAdmin = async () => {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
+    await mongoose.connect(getMongoUri());
     console.log("MongoDB connected...");
  
     // Check if admin already exists

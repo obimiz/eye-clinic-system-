@@ -2,7 +2,7 @@
  
 import crypto from "crypto";
 import User from "../models/user.model.js";
-import { generateToken, generateRefreshToken } from "../utils/generateToken.js";
+import { generateToken, generateRefreshToken, REFRESH_TOKEN_SECRET } from "../utils/generateToken.js";
 import sendEmail from "../utils/sendEmail.js";
 import { passwordResetEmail } from "../utils/emailTemplates.js";
 import jwt from "jsonwebtoken";
@@ -161,7 +161,7 @@ const refreshToken = async (req, res) => {
     }
  
     // Verify refresh token
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    const decoded = jwt.verify(refreshToken, REFRESH_TOKEN_SECRET);
  
     const user = await User.findById(decoded.id);
     if (!user || !user.isActive) {

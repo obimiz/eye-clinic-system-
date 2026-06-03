@@ -11,9 +11,13 @@ import reminderRouter from "./routes/reminder.route.js";
 import { generalLimiter } from "./middlewares/rateLimiter.middleware.js";
  
 const app = express();
+
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000,http://localhost:3001,http://localhost:3002")
+  .split(",")
+  .map((origin) => origin.trim());
  
 // ─── Middleware ───────────────────────────────────────────────
-app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:3000" }));
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(generalLimiter); // apply to all routes

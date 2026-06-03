@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import User from "../models/user.model.js";
+import { ACCESS_TOKEN_SECRET } from "../utils/generateToken.js";
 
 
 
@@ -24,7 +25,7 @@ const protect = async (req, res, next) => {
     }
  
     // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, ACCESS_TOKEN_SECRET);
  
     // Find user from token
     const user = await User.findById(decoded.id);
@@ -69,4 +70,3 @@ const restrictTo = (...roles) => {
 };
  
 export { protect, restrictTo };
-
