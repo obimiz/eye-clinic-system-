@@ -1,23 +1,26 @@
 import { NextResponse } from "next/server";
 
 export function proxy(request) {
-  const token = request.cookies.get("token")?.value;
   const { pathname } = request.nextUrl;
 
-  // Public routes — accessible without login
+  // Get token from localStorage is not possible in middleware
+  // So we check cookies instead
+  const token = request.cookies.get("token")?.value;
+
+  // Public routes
   const publicRoutes = ["/login", "/forgot-password", "/reset-password"];
   const isPublicRoute = publicRoutes.some((route) =>
     pathname.startsWith(route)
   );
 
-  // If no token and trying to access protected route
-  if (!token && !isPublicRoute) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  // Allow public routes
+  if (isPublicRoute) {
+    return NextResponse.next();
   }
 
-  // If has token and trying to access login page
-  if (token && pathname === "/login") {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+  // No token — redirect to login
+  if (!token) {
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   return NextResponse.next();

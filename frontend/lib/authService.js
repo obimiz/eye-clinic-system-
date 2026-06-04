@@ -1,12 +1,14 @@
 import API from "./api.js";
+import axios from "axios";
  
 const authService = {
   // Login
   login: async (email, password) => {
-    const response = await API.post("/users/login", { email, password });
-    return response.data;
+    //const response = await API.post("/users/login", { email, password });
+    //return response.data;
+  //},
+    const response = await axios.post("http://localhost:4000/api/v1/users/login", { email, password });
   },
- 
   // Logout
   logout: async () => {
     const response = await API.post("/users/logout");

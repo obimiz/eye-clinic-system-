@@ -1,89 +1,102 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import authService from "@/lib/authService";
 
 export const AuthContext = createContext(null);
 
-const TOKEN_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-
-function readStoredAuth() {
-  if (typeof window === "undefined") {
-    return { user: null, token: null };
-  }
-
-  try {
-    const storedToken = localStorage.getItem("token");
-    const storedUser = localStorage.getItem("user");
-
-    return {
-      token: storedToken,
-      user: storedUser ? JSON.parse(storedUser) : null,
-    };
-  } catch (error) {
-    console.error(error);
-    return { user: null, token: null };
-  }
-}
-
-function setTokenCookie(token) {
-  document.cookie = `token=${token}; path=/; max-age=${TOKEN_COOKIE_MAX_AGE}; SameSite=Lax`;
-}
-
-function clearTokenCookie() {
-  document.cookie = "token=; path=/; max-age=0; SameSite=Lax";
-}
-
 export function AuthProvider({ children }) {
   const router = useRouter();
-  const [auth, setAuth] = useState(readStoredAuth);
 
-  const login = useCallback(async (email, password) => {
-    const data = await authService.login(email, password);
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(false); // 👈 login state
 
-    localStorage.setItem("token", data.token);
-    localStorage.setItem("user", JSON.stringify(data.user));
-    setTokenCookie(data.token);
-    setAuth({ token: data.token, user: data.user });
-    router.push("/dashboard");
+  // 🔁 Load from localStorage on mount
+  useEffect(() => {
+    try {
+      const storedToken = localStorage.getItem("token");
+      const storedUser = localStorage.getItem("user");
 
-    return data;
-  }, [router]);
-
-  const refreshProfile = useCallback(async () => {
-    const data = await authService.getProfile();
-    localStorage.setItem("user", JSON.stringify(data.user));
-    setAuth((current) => ({ ...current, user: data.user }));
-    return data.user;
+      if (storedToken && storedUser) {
+        setToken(storedToken);
+        setUser(JSON.parse(storedUser));
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const logout = useCallback(async () => {
-    try {
-      if (auth.token) {
-        await authService.logout();
-      }
-    } catch (error) {
-      console.error(error);
-    }
+  const login = async (email, password) => {
+    setAuthLoading(true); // 👈 start login loading
 
+    try {
+      const res = await fetch("http://localhost:4000/api/v1/users/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.message || "Login failed");
+      }
+
+      // Save to localStorage
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+
+      // Wait for confirmation from localStorage (important step you asked for)
+      const storedToken = localStorage.getItem("token");
+      const storedUser = localStorage.getItem("user");
+
+      if (storedToken && storedUser) {
+        setToken(storedToken);
+        setUser(JSON.parse(storedUser));
+
+        // Only now stop loading
+        setAuthLoading(false);
+
+        console.log("Login successful");
+
+        // Now navigate AFTER state + storage confirmation
+        router.push("/dashboard");
+      } else {
+        throw new Error("Auth storage failed");
+      }
+
+      return data;
+    } catch (error) {
+      setAuthLoading(false);
+      console.error("Login error:", error.message);
+      throw error;
+    }
+  };
+
+  const logout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    clearTokenCookie();
-    setAuth({ token: null, user: null });
+    setToken(null);
+    setUser(null);
     router.push("/login");
-  }, [auth.token, router]);
+  };
 
   return (
     <AuthContext.Provider
       value={{
-        user: auth.user,
-        token: auth.token,
-        loading: false,
+        user,
+        token,
+        loading,       // initial app loading
+        authLoading,   // login loading
         login,
         logout,
-        refreshProfile,
-        isAuthenticated: !!auth.token,
+        isAuthenticated: !!token,
       }}
     >
       {children}

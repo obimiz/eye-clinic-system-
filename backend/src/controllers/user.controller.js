@@ -60,6 +60,7 @@ const addStaff = async (req, res) => {
 // POST /api/v1/users/login
 // Access: Public
 const loginUser = async (req, res) => {
+  console.log("backend", req.body)
   try {
     const { email, password } = req.body;
  
@@ -88,7 +89,7 @@ const loginUser = async (req, res) => {
     await user.save();
  
     const token = generateToken(user._id);
- 
+ console.log("dddddd",user)
     res.status(200).json({
       message: "Logged in successfully",
       token,

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
  
 export default function LoginPage() {
   const { login } = useAuth();
@@ -17,6 +18,7 @@ export default function LoginPage() {
   };
  
   const handleSubmit = async (e) => {
+    console.log("i love Joseph", formData)
     e.preventDefault();
     if (!formData.email || !formData.password) {
       setError("Email and password are required");
