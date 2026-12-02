@@ -1,0 +1,5 @@
+import test from "node:test";import assert from"node:assert/strict";import{getBranchFilter,getDayRange,getPagination,getZonedNow}from"../src/utils/requestHelpers.js";
+test("date ranges use stable UTC day boundaries",()=>{const range=getDayRange("2026-08-16");assert.equal(range.start.toISOString(),"2026-08-16T00:00:00.000Z");assert.equal(range.end.toISOString(),"2026-08-16T23:59:59.999Z")});
+test("pagination is bounded",()=>{assert.deepEqual(getPagination({page:"-2",limit:"999"}),{page:1,limit:100,skip:0})});
+test("clinic time conversion respects Africa Lagos",()=>{assert.deepEqual(getZonedNow("Africa/Lagos",new Date("2026-08-16T23:30:00Z")),{date:"2026-08-17",time:"00:30"})});
+test("tenant and branch filters isolate clinic users",()=>{assert.deepEqual(getBranchFilter({user:{role:"doctor",organization:"org-1",branch:"branch-1"},query:{}}),{organization:"org-1",branch:"branch-1"});assert.deepEqual(getBranchFilter({user:{role:"admin",organization:"org-1"},query:{}}),{organization:"org-1"});assert.deepEqual(getBranchFilter({user:{role:"platform_admin"},query:{}}),{})});

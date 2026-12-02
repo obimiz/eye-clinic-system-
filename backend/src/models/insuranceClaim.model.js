@@ -1,0 +1,5 @@
+import mongoose from "mongoose";
+const schema=new mongoose.Schema({branch:{type:mongoose.Schema.Types.ObjectId,ref:"Branch",index:true},claimNumber:{type:String,unique:true,index:true},patient:{type:mongoose.Schema.Types.ObjectId,ref:"Patient",required:true,index:true},invoice:{type:mongoose.Schema.Types.ObjectId,ref:"Invoice",required:true},provider:{type:String,required:true},memberNumber:{type:String,required:true},authorizationCode:String,amountClaimed:{type:Number,min:1,required:true},amountApproved:{type:Number,min:0},status:{type:String,enum:["draft","submitted","approved","part_approved","rejected","paid"],default:"draft",index:true},submittedAt:Date,paidAt:Date,notes:String,createdBy:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true}},{timestamps:true});
+schema.add({organization:{type:mongoose.Schema.Types.ObjectId,ref:"Organization",index:true}});
+schema.pre("save",function(){if(!this.claimNumber)this.claimNumber=`CLM-${new Date().getFullYear()}-${this._id.toString().slice(-8).toUpperCase()}`});
+export default mongoose.model("InsuranceClaim",schema);

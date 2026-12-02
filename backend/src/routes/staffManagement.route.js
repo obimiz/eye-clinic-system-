@@ -1,0 +1,14 @@
+import { Router } from "express";
+import { protect, requirePermission } from "../middlewares/auth.middleware.js";
+import { listStaff, getStaff, createStaff, updateStaff, createAccount, setAccount, sendPasswordReset, linkExistingUser } from "../controllers/staffManagement.controller.js";
+const router=Router();
+router.use(protect);
+router.get("/", requirePermission("staff.view"), listStaff);
+router.post("/", requirePermission("staff.create"), createStaff);
+router.post("/link-user/:userId", requirePermission("staff.create"), linkExistingUser);
+router.get("/:id", requirePermission("staff.view"), getStaff);
+router.patch("/:id", requirePermission("staff.update"), updateStaff);
+router.post("/:id/account", requirePermission("staff.create_account"), createAccount);
+router.patch("/:id/account/status", requirePermission("staff.disable_account"), setAccount);
+router.post("/:id/account/password-reset", requirePermission("staff.send_password_reset"), sendPasswordReset);
+export default router;

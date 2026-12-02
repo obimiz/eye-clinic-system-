@@ -1,0 +1,1 @@
+import { redirect } from "next/navigation"; export default async function InvoiceRoute({searchParams}){const p=await searchParams;redirect(`/billing/new${p?.patient?`?patient=${encodeURIComponent(p.patient)}`:""}`)}

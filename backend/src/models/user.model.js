@@ -26,12 +26,12 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, "Password is required"],
-      minlength: [6, "Password must be at least 6 characters"],
+      minlength: [8, "Password must be at least 8 characters"],
       select: false,
     },
     role: {
       type: String,
-      enum: ["admin", "doctor", "receptionist", "nurse"],
+      enum: ["platform_admin", "admin", "doctor", "ophthalmologist", "optometrist", "receptionist", "nurse", "cashier", "pharmacist", "optician", "technician", "manager", "auditor"],
       default: "receptionist",
     },
     isActive: {
@@ -50,6 +50,15 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    organization: { type: mongoose.Schema.Types.ObjectId, ref: "Organization", index: true },
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: "Branch", index: true },
+    staff: { type: mongoose.Schema.Types.ObjectId, ref: "Staff", unique: true, sparse: true },
+    roleRef: { type: mongoose.Schema.Types.ObjectId, ref: "Role", index: true },
+    accountStatus: { type: String, enum: ["INVITED", "ACTIVE", "DISABLED", "LOCKED"], default: "ACTIVE", index: true },
+    mustChangePassword: { type: Boolean, default: false },
+    disabledAt: Date,
+    disabledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    disabledReason: String,
     lastLogin: {
       type: Date,
     },
@@ -59,8 +68,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       select: false,
     },
-    passwordResetToken: String,
-    passwordResetExpire: Date,
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpire: { type: Date, select: false },
+    emailVerified: { type: Boolean },
+    emailVerifiedAt: { type: Date },
+    emailVerificationToken: { type: String, select: false },
+    emailVerificationExpire: { type: Date, select: false },
   },
   {
     timestamps: true,
@@ -69,6 +82,7 @@ const userSchema = new mongoose.Schema(
 
 // Pre-save: Hash Password
 userSchema.pre("save", async function () {
+  if (this.isNew && this.staff) this.mustChangePassword = true;
   if (!this.isModified("password")) return;
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);

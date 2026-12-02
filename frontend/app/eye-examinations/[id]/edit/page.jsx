@@ -1,0 +1,7 @@
+"use client";
+import { useEffect,useState } from "react";
+import { useParams,useRouter } from "next/navigation";
+import API from "@/lib/api";
+import AppShell from "@/components/shared/AppShell";
+import EyeExamWorkspace from "@/components/eye-examinations/EyeExamWorkspace";
+export default function EditEyeExamination(){const{id}=useParams(),router=useRouter(),[item,setItem]=useState(null),[saving,setSaving]=useState(false),[error,setError]=useState("");useEffect(()=>{API.get(`/eye-examinations/${id}`).then(r=>setItem(r.data.examination)).catch(e=>setError(e.response?.data?.message||"Unable to load examination"))},[id]);const save=async payload=>{setSaving(true);setError("");try{await API.patch(`/eye-examinations/${id}`,payload);router.push(`/eye-examinations/${id}`);return true}catch(e){setError(e.response?.data?.message||"Unable to save examination");return false}finally{setSaving(false)}};const complete=async payload=>{setSaving(true);setError("");try{await API.patch(`/eye-examinations/${id}/complete`,payload);router.push(`/eye-examinations/${id}`);return true}catch(e){setError(e.response?.data?.message||"Unable to complete examination");return false}finally{setSaving(false)}};return <AppShell title="Eye examination workspace">{item?<div className="mx-auto max-w-7xl"><EyeExamWorkspace initialValue={item} patient={item.patient} saving={saving} error={error} onSave={save} onComplete={complete}/></div>:<div className="h-96 animate-pulse rounded-xl bg-zinc-100"/>}</AppShell>}

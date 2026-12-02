@@ -10,6 +10,7 @@
 
 
 import User from "../models/user.model.js";
+import { getBranchFilter } from "../utils/requestHelpers.js";
 
 
 // ─── Get All Staff ────────────────────────────────────────────
@@ -17,7 +18,7 @@ import User from "../models/user.model.js";
 // Access: Admin only
 const getAllStaff = async (req, res) => {
   try {
-    const staff = await User.find().select("-password");
+    const staff = await User.find(getBranchFilter(req)).select("-password");
  
     res.status(200).json({
       message: "Staff fetched successfully",
@@ -35,7 +36,7 @@ const getAllStaff = async (req, res) => {
 // Access: Protected (any logged in staff)
 const getSingleStaff = async (req, res) => {
   try {
-    const staff = await User.findById(req.params.id).select("-password");
+    const staff = await User.findOne({ _id: req.params.id, ...getBranchFilter(req) }).select("-password");
  
     if (!staff) {
       return res.status(404).json({ message: "Staff member not found" });
@@ -82,8 +83,8 @@ const updateStaff = async (req, res) => {
       (key) => updatedData[key] === undefined && delete updatedData[key]
     );
  
-    const staff = await User.findByIdAndUpdate(
-      req.params.id,
+    const staff = await User.findOneAndUpdate(
+      { _id: req.params.id, ...getBranchFilter(req) },
       updatedData,
       { new: true, runValidators: true }  // return updated doc
     ).select("-password");
@@ -115,14 +116,14 @@ const deleteStaff = async (req, res) => {
       return res.status(400).json({ message: "You cannot delete your own account" });
     }
  
-    const staff = await User.findByIdAndDelete(req.params.id);
+    const staff = await User.findOneAndUpdate({ _id: req.params.id, ...getBranchFilter(req) }, { isActive: false }, { new: true });
  
     if (!staff) {
       return res.status(404).json({ message: "Staff member not found" });
     }
  
     res.status(200).json({
-      message: "Staff member deleted successfully",
+      message: "Staff member deactivated successfully",
     });
  
   } catch (error) {
@@ -141,7 +142,7 @@ const changeStaffRole = async (req, res) => {
     const { role } = req.body;
  
     // Validate role
-    const validRoles = ["admin", "doctor", "receptionist", "nurse"];
+    const validRoles = ["admin", "doctor", "ophthalmologist", "optometrist", "receptionist", "nurse", "cashier", "pharmacist", "optician", "technician", "manager", "auditor"];
     if (!role || !validRoles.includes(role)) {
       return res.status(400).json({
         message: `Invalid role. Must be one of: ${validRoles.join(", ")}`,
@@ -153,8 +154,8 @@ const changeStaffRole = async (req, res) => {
       return res.status(400).json({ message: "You cannot change your own role" });
     }
  
-    const staff = await User.findByIdAndUpdate(
-      req.params.id,
+    const staff = await User.findOneAndUpdate(
+      { _id: req.params.id, ...getBranchFilter(req) },
       { role },
       { new: true }
     ).select("-password");
@@ -183,8 +184,8 @@ const deactivateStaff = async (req, res) => {
       return res.status(400).json({ message: "You cannot deactivate your own account" });
     }
 
-    const staff = await User.findByIdAndUpdate(
-      req.params.id,
+    const staff = await User.findOneAndUpdate(
+      { _id: req.params.id, ...getBranchFilter(req) },
       { isActive: false },
       { new: true }
     ).select("-password");
@@ -205,6 +206,13 @@ const deactivateStaff = async (req, res) => {
     res.status(500).json({ message: "Internal Server Error", error: error.message });
   }
 };
+
+const getActiveDoctors = async (req, res) => {
+    const doctors = await User.find({ role: { $in: ["doctor", "ophthalmologist", "optometrist"] }, isActive: true, ...getBranchFilter(req) })
+    .select("firstName lastName specialization department")
+    .sort({ firstName: 1, lastName: 1 });
+  res.json({ doctors });
+};
  
 
-export { getAllStaff, getSingleStaff, updateStaff, deleteStaff, changeStaffRole, deactivateStaff };
+export { getAllStaff, getSingleStaff, updateStaff, deleteStaff, changeStaffRole, deactivateStaff, getActiveDoctors };

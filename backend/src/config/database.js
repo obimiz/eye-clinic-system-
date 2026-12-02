@@ -7,7 +7,7 @@ export const getMongoUri = () => {
         throw new Error("MONGODB_URI is required");
     }
 
-    return uri.replace(/\/\?eye-clinic(?:=[^&"]*)?/, "/eye-clinic");
+    return uri;
 };
 
 const connectDB = async () => {

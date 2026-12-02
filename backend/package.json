@@ -7,7 +7,11 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "seed:admin": "node src/seed/admin.seed.js"
+    "seed:platform-owner": "node src/seed/platformOwner.seed.js",
+    "seed:admin": "node src/seed/admin.seed.js",
+    "recover:account": "node src/scripts/recoverAccount.js",
+    "test": "node --test",
+    "migrate": "node src/scripts/migrate.js"
   },
   "keywords": [],
   "author": "",

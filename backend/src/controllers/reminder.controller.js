@@ -1,13 +1,14 @@
 import Appointment from "../models/appointment.model.js";
 import sendEmail from "../utils/sendEmail.js";
 import { appointmentReminderEmail } from "../utils/emailTemplates.js";
+import { getBranchFilter, getDayRange } from "../utils/requestHelpers.js";
  
 // ─── Send Appointment Reminder ────────────────────────────────
 // POST /api/v1/reminders/appointment/:id
 // Access: Admin or receptionist
 const sendAppointmentReminder = async (req, res) => {
   try {
-    const appointment = await Appointment.findById(req.params.id)
+    const appointment = await Appointment.findOne({ _id: req.params.id, ...getBranchFilter(req) })
       .populate("patient", "firstName lastName email phone")
       .populate("doctor", "firstName lastName");
  
@@ -54,13 +55,13 @@ const sendBulkReminders = async (req, res) => {
   try {
     // Get tomorrow's appointments
     const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const start = new Date(tomorrow.setHours(0, 0, 0, 0));
-    const end = new Date(tomorrow.setHours(23, 59, 59, 999));
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const { start, end } = getDayRange(tomorrow);
  
     const appointments = await Appointment.find({
       date: { $gte: start, $lte: end },
       status: { $in: ["pending", "confirmed"] },
+      ...getBranchFilter(req),
     })
       .populate("patient", "firstName lastName email")
       .populate("doctor", "firstName lastName");

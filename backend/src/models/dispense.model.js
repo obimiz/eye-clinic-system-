@@ -1,0 +1,4 @@
+import mongoose from "mongoose";
+const schema=new mongoose.Schema({branch:{type:mongoose.Schema.Types.ObjectId,ref:"Branch",index:true},patient:{type:mongoose.Schema.Types.ObjectId,ref:"Patient",required:true,index:true},prescription:{type:mongoose.Schema.Types.ObjectId,ref:"Prescription",required:true,index:true},items:[{inventoryItem:{type:mongoose.Schema.Types.ObjectId,ref:"InventoryItem",required:true},quantity:{type:Number,min:1,required:true},instructions:String}],status:{type:String,enum:["completed","reversed"],default:"completed"},dispensedBy:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true},dispensedAt:{type:Date,default:Date.now},reversedBy:{type:mongoose.Schema.Types.ObjectId,ref:"User"},reversedAt:Date,reason:String},{timestamps:true});
+schema.add({organization:{type:mongoose.Schema.Types.ObjectId,ref:"Organization",index:true}});
+export default mongoose.model("Dispense",schema);

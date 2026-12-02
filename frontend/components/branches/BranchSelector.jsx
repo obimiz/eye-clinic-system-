@@ -1,0 +1,4 @@
+"use client";
+import { useEffect, useState } from "react";
+import API from "@/lib/api";
+export default function BranchSelector(){const[b,setB]=useState([]);const[current,setCurrent]=useState("");useEffect(()=>{API.get("/branches/accessible").then(r=>{const list=r.data.branches||[];setB(list);setCurrent(localStorage.getItem("currentBranch")||list[0]?._id||"")}).catch(()=>{})},[]);if(b.length<2)return b[0]?<span className="hidden text-xs text-zinc-500 md:inline">{b[0].name}</span>:null;return <label className="hidden items-center gap-2 text-xs text-zinc-500 md:flex">Branch<select aria-label="Current branch" className="h-8 rounded-md border bg-white px-2 text-xs" value={current} onChange={e=>{setCurrent(e.target.value);localStorage.setItem("currentBranch",e.target.value)}}>{b.map(x=><option key={x._id} value={x._id}>{x.name}</option>)}</select></label>}

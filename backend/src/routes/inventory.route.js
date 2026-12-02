@@ -1,0 +1,13 @@
+import { Router } from "express";
+import { createItem, listItems, getItem, moveStock, listMovements, lowStock, expiring, updateItem } from "../controllers/inventory.controller.js";
+import { protect, requirePermission, restrictTo } from "../middlewares/auth.middleware.js";
+const router = Router();
+router.get("/", protect, requirePermission("inventory.read"), listItems);
+router.get("/low-stock", protect, requirePermission("inventory.read"), lowStock);
+router.get("/expiring", protect, requirePermission("inventory.read"), expiring);
+router.get("/movements", protect, requirePermission("inventory.read"), listMovements);
+router.post("/", protect, requirePermission("inventory.write"), createItem);
+router.patch("/:id", protect, requirePermission("inventory.write"), updateItem);
+router.get("/:id", protect, requirePermission("inventory.read"), getItem);
+router.post("/:id/movements", protect, requirePermission("inventory.dispense"), moveStock);
+export default router;

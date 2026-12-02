@@ -54,6 +54,34 @@ const appointmentReminderEmail = (patientName, doctorName, date, time, type) => 
   </div>
 `;
  
-export { passwordResetEmail, appointmentReminderEmail };
+// Email verification template
+const emailVerificationEmail = (firstName, clinicName, verifyURL) => `
+  <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+    <div style="background: #0d9488; padding: 20px; text-align: center;">
+      <h1 style="color: white; margin: 0;">EyeClinic Cloud</h1>
+    </div>
+    <div style="padding: 30px; background: #f9f9f9;">
+      <h2>Verify your email address</h2>
+      <p>Hello <strong>${firstName}</strong>,</p>
+      <p>Your clinic workspace <strong>${clinicName}</strong> is ready. Confirm your email address to secure your owner account.</p>
+      <p>This link expires in <strong>24 hours</strong>.</p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${verifyURL}"
+           style="background: #0d9488; color: white; padding: 12px 30px;
+                  text-decoration: none; border-radius: 8px; font-weight: bold;">
+          Verify Email Address
+        </a>
+      </div>
+      <p style="color: #666; font-size: 14px;">
+        If you did not create this workspace, you can safely ignore this message.
+      </p>
+    </div>
+    <div style="padding: 20px; text-align: center; color: #999; font-size: 12px;">
+      © ${new Date().getFullYear()} EyeClinic System
+    </div>
+  </div>
+`;
+
+export { passwordResetEmail, appointmentReminderEmail, emailVerificationEmail };
  
  

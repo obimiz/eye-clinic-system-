@@ -1,0 +1,11 @@
+import { Router } from "express";
+import { protect, requirePermission } from "../middlewares/auth.middleware.js";
+import { listNotifications, unreadCount, markRead, markAllRead, syncNotifications } from "../controllers/notification.controller.js";
+const router = Router();
+router.use(protect, requirePermission("notifications.view"));
+router.get("/unread-count", unreadCount);
+router.post("/sync", syncNotifications);
+router.patch("/read-all", markAllRead);
+router.patch("/:id/read", markRead);
+router.get("/", listNotifications);
+export default router;

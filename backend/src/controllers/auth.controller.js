@@ -2,10 +2,13 @@
  
 import crypto from "crypto";
 import User from "../models/user.model.js";
-import { generateToken, generateRefreshToken, REFRESH_TOKEN_SECRET } from "../utils/generateToken.js";
+import { generateToken, generateRefreshToken, getRefreshTokenSecret } from "../utils/generateToken.js";
 import sendEmail from "../utils/sendEmail.js";
-import { passwordResetEmail } from "../utils/emailTemplates.js";
+import { passwordResetEmail, emailVerificationEmail } from "../utils/emailTemplates.js";
+import Organization from "../models/organization.model.js";
 import jwt from "jsonwebtoken";
+import { clearAuthCookies, parseCookies, setAuthCookies } from "../utils/cookies.js";
+import { writeSecurityAudit } from "../utils/audit.js";
  
 // ─── Forgot Password ──────────────────────────────────────────
 // POST /api/v1/auth/forgot-password
@@ -40,16 +43,33 @@ const forgotPassword = async (req, res) => {
     await user.save();
  
     // Send email
-    const resetURL = `${process.env.FRONTEND_URL}/reset-password/${resetToken}`;
+    const frontendBase = String(process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
+    const resetURL = `${frontendBase}/reset-password/${resetToken}`;
  
-    await sendEmail({
-      to: user.email,
-      subject: "EyeClinic — Password Reset Request",
-      html: passwordResetEmail(user.firstName, resetURL),
-    });
+    try {
+      await sendEmail({ to: user.email, subject: "EyeClinic — Password Reset Request", html: passwordResetEmail(user.firstName, resetURL) });
+    } catch (emailError) {
+      user.passwordResetToken = undefined;
+      user.passwordResetExpire = undefined;
+      await user.save();
+      if (emailError.code === "SMTP_NOT_CONFIGURED") {
+        return res.status(503).json({
+          message: "Password reset email service is not configured. Contact your administrator.",
+        });
+      }
+      throw emailError;
+    }
+
+    req.user = user;
+    await writeSecurityAudit(
+      req,
+      "PASSWORD_RESET_REQUESTED",
+      { email: user.email },
+      { category: "AUTHENTICATION", severity: "INFO", entityType: "USER", entityId: user._id, description: "Password reset link issued" }
+    ).catch(() => {});
  
     res.status(200).json({
-      message: "Password reset link sent to your email",
+      message: "If that email exists, a reset link has been sent.",
     });
  
   } catch (error) {
@@ -69,8 +89,8 @@ const resetPassword = async (req, res) => {
       return res.status(400).json({ message: "New password is required" });
     }
  
-    if (password.length < 6) {
-      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    if (password.length < 8) {
+      return res.status(400).json({ message: "Password must be at least 8 characters" });
     }
  
     // Hash the token from URL to compare with stored hash
@@ -91,9 +111,19 @@ const resetPassword = async (req, res) => {
  
     // Set new password
     user.password = password;
+    user.mustChangePassword = false;
+    user.refreshToken = undefined;
     user.passwordResetToken = undefined;
     user.passwordResetExpire = undefined;
     await user.save();
+
+    req.user = user;
+    await writeSecurityAudit(
+      req,
+      "PASSWORD_RESET_COMPLETED",
+      { email: user.email },
+      { category: "AUTHENTICATION", severity: "INFO", entityType: "USER", entityId: user._id, description: "Password reset completed and active refresh sessions revoked" }
+    ).catch(() => {});
  
     res.status(200).json({ message: "Password reset successfully. Please log in." });
  
@@ -113,8 +143,8 @@ const changePassword = async (req, res) => {
       return res.status(400).json({ message: "Current and new password are required" });
     }
  
-    if (newPassword.length < 6) {
-      return res.status(400).json({ message: "New password must be at least 6 characters" });
+    if (newPassword.length < 8) {
+      return res.status(400).json({ message: "New password must be at least 8 characters" });
     }
  
     if (currentPassword === newPassword) {
@@ -132,16 +162,20 @@ const changePassword = async (req, res) => {
  
     // Update password
     user.password = newPassword;
+    user.mustChangePassword = false;
+    user.refreshToken = undefined;
     await user.save();
  
     // Generate new tokens
     const token = generateToken(user._id);
     const refreshToken = generateRefreshToken(user._id);
+    user.refreshToken = crypto.createHash("sha256").update(refreshToken).digest("hex");
+    await user.save();
+    setAuthCookies(res, token, refreshToken);
  
     res.status(200).json({
       message: "Password changed successfully",
       token,
-      refreshToken,
     });
  
   } catch (error) {
@@ -154,28 +188,41 @@ const changePassword = async (req, res) => {
 // Access: Public (with refresh token)
 const refreshToken = async (req, res) => {
   try {
-    const { refreshToken } = req.body;
+    const cookies = parseCookies(req.headers.cookie);
+    const refreshToken = req.body.refreshToken || cookies.refreshToken;
  
     if (!refreshToken) {
       return res.status(401).json({ message: "Refresh token is required" });
     }
+    if (!req.body.refreshToken && (!cookies.csrfToken || req.get("x-csrf-token") !== cookies.csrfToken)) return res.status(403).json({ message: "Invalid CSRF token" });
  
     // Verify refresh token
-    const decoded = jwt.verify(refreshToken, REFRESH_TOKEN_SECRET);
+    const decoded = jwt.verify(refreshToken, getRefreshTokenSecret());
+    if (decoded.scope && decoded.scope !== "CLINIC_REFRESH") {
+      clearAuthCookies(res);
+      return res.status(403).json({ message: "Invalid refresh token scope" });
+    }
  
-    const user = await User.findById(decoded.id);
+    const user = await User.findById(decoded.id).select("+refreshToken");
     if (!user || !user.isActive) {
       return res.status(401).json({ message: "Invalid refresh token" });
+    }
+    const tokenHash = crypto.createHash("sha256").update(refreshToken).digest("hex");
+    if (!user.refreshToken || user.refreshToken !== tokenHash) {
+      clearAuthCookies(res);
+      return res.status(401).json({ message: "Refresh token has been revoked" });
     }
  
     // Generate new access token
     const newToken = generateToken(user._id);
     const newRefreshToken = generateRefreshToken(user._id);
+    user.refreshToken = crypto.createHash("sha256").update(newRefreshToken).digest("hex");
+    await user.save();
+    setAuthCookies(res, newToken, newRefreshToken);
  
     res.status(200).json({
       message: "Token refreshed successfully",
       token: newToken,
-      refreshToken: newRefreshToken,
     });
  
   } catch (error) {
@@ -186,6 +233,87 @@ const refreshToken = async (req, res) => {
   }
 };
  
-export { forgotPassword, resetPassword, changePassword, refreshToken };
+// ─── Verify Email ─────────────────────────────────────────────
+// POST /api/v1/auth/verify-email/:token
+// Access: Public
+const verifyEmail = async (req, res) => {
+  try {
+    const { token } = req.params;
+    if (!token || token.length < 16) {
+      return res.status(400).json({ message: "Invalid verification token" });
+    }
+
+    const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+    const user = await User.findOne({
+      emailVerificationToken: hashedToken,
+      emailVerificationExpire: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return res.status(400).json({ message: "Invalid or expired verification link" });
+    }
+
+    user.emailVerified = true;
+    user.emailVerifiedAt = new Date();
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpire = undefined;
+    await user.save();
+
+    req.user = user;
+    await writeSecurityAudit(
+      req,
+      "EMAIL_VERIFIED",
+      { email: user.email },
+      { category: "AUTHENTICATION", severity: "INFO", entityType: "USER", entityId: user._id, description: "Account email verified" }
+    ).catch(() => {});
+
+    return res.status(200).json({ message: "Email verified successfully." });
+  } catch (error) {
+    return res.status(500).json({ message: "Internal Server Error", error: error.message });
+  }
+};
+
+// ─── Resend Verification Email ────────────────────────────────
+// POST /api/v1/auth/resend-verification
+// Access: Protected
+const resendVerification = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: "Account not found" });
+    if (user.emailVerified !== false) {
+      return res.status(200).json({ message: "Your email address is already verified." });
+    }
+
+    const verificationToken = crypto.randomBytes(32).toString("hex");
+    user.emailVerificationToken = crypto.createHash("sha256").update(verificationToken).digest("hex");
+    user.emailVerificationExpire = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await user.save();
+
+    const org = user.organization ? await Organization.findById(user.organization).select("name").lean() : null;
+    const frontendBase = String(process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
+    const verifyURL = `${frontendBase}/verify-email/${verificationToken}`;
+
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: `Verify your ${org?.name || "EyeClinic"} email address`,
+        html: emailVerificationEmail(user.firstName, org?.name || "EyeClinic", verifyURL),
+      });
+    } catch (emailError) {
+      if (emailError.code === "SMTP_NOT_CONFIGURED") {
+        return res.status(503).json({
+          message: "Verification email service is not configured. Contact your administrator.",
+        });
+      }
+      throw emailError;
+    }
+
+    return res.status(200).json({ message: "Verification email sent. Please check your inbox." });
+  } catch (error) {
+    return res.status(500).json({ message: "Internal Server Error", error: error.message });
+  }
+};
+
+export { forgotPassword, resetPassword, changePassword, refreshToken, verifyEmail, resendVerification };
  
  

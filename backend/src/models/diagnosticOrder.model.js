@@ -1,0 +1,4 @@
+import mongoose from "mongoose";
+const schema=new mongoose.Schema({branch:{type:mongoose.Schema.Types.ObjectId,ref:"Branch",index:true},patient:{type:mongoose.Schema.Types.ObjectId,ref:"Patient",required:true,index:true},encounter:{type:mongoose.Schema.Types.ObjectId,ref:"Encounter"},orderedBy:{type:mongoose.Schema.Types.ObjectId,ref:"User",required:true},testType:{type:String,enum:["tonometry","visual_field","oct","fundus_photography","pachymetry","keratometry","topography","biometry","colour_vision","other"],required:true},status:{type:String,enum:["ordered","in_progress","completed","cancelled"],default:"ordered",index:true},result:{type:String,trim:true},fileUrl:String,performedBy:{type:mongoose.Schema.Types.ObjectId,ref:"User"},completedAt:Date},{timestamps:true});
+schema.add({organization:{type:mongoose.Schema.Types.ObjectId,ref:"Organization",index:true}});
+export default mongoose.model("DiagnosticOrder",schema);

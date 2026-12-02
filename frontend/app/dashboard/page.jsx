@@ -1,267 +1,219 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
-  Activity,
-  CalendarDays,
-  LogOut,
-  Pill,
+  CalendarCheck2,
+  CheckCircle2,
+  CircleDollarSign,
+  Clock3,
+  ReceiptText,
+  RefreshCw,
   Stethoscope,
   Users,
 } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
 import API from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/context/AuthContext";
+import { usePermissions } from "@/context/PermissionContext";
+import AppShell from "@/components/shared/AppShell";
+import StatCard from "@/components/dashboard/StatCard";
+import AppointmentsTable from "@/components/dashboard/AppointmentsTable";
+import RecentPatients from "@/components/dashboard/RecentPatients";
+import AlertsPanel from "@/components/dashboard/AlertsPanel";
+import QuickActions from "@/components/dashboard/QuickActions";
+import DashboardCharts from "@/components/dashboard/DashboardCharts";
+import DashboardSkeleton from "@/components/dashboard/DashboardSkeleton";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 
-const statCards = [
-  {
-    title: "Patients",
-    key: "patients",
-    icon: Users,
-    getValue: (stats) => stats?.patients?.total ?? 0,
-    getDetail: (stats) => `${stats?.patients?.newThisMonth ?? 0} new this month`,
-  },
-  {
-    title: "Today's Appointments",
-    key: "appointments",
-    icon: CalendarDays,
-    getValue: (stats) => stats?.appointments?.today ?? 0,
-    getDetail: (stats) => `${stats?.appointments?.pending ?? 0} pending`,
-  },
-  {
-    title: "Active Staff",
-    key: "staff",
-    icon: Stethoscope,
-    getValue: (stats) => stats?.staff?.total ?? 0,
-    getDetail: (stats) => `${stats?.staff?.doctors ?? 0} doctors`,
-  },
-  {
-    title: "Prescriptions",
-    key: "prescriptions",
-    icon: Pill,
-    getValue: (stats) => stats?.prescriptions?.active ?? 0,
-    getDetail: (stats) => `${stats?.prescriptions?.thisMonth ?? 0} this month`,
-  },
-];
+const money = (value) =>
+  new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format((value || 0) / 100);
 
-function formatDate(value) {
-  if (!value) return "Not scheduled";
+const todayLabel = () =>
+  new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
-  return new Intl.DateTimeFormat("en-NG", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
-}
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+};
 
-export default function DashboardPage() {
-  const { user, logout, refreshProfile } = useAuth();
-  const [stats, setStats] = useState(null);
-  const [recent, setRecent] = useState(null);
+function DashboardContent() {
+  const { user } = useAuth();
+  const { canAny } = usePermissions();
+  const searchParams = useSearchParams();
+  const isWelcome = searchParams.get("welcome") === "1";
+
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await API.get("/dashboard/overview");
+      setData(response.data);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Unable to load the clinic dashboard.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-
-    async function loadDashboard() {
-      setLoading(true);
-      setError("");
-
-      try {
-        const [statsResponse, recentResponse] = await Promise.all([
-          API.get("/dashboard/stats"),
-          API.get("/dashboard/recent"),
-        ]);
-
-        if (!active) return;
-
-        setStats(statsResponse.data.stats);
-        setRecent(recentResponse.data.recent);
-
-        if (!user) {
-          await refreshProfile();
-        }
-      } catch (requestError) {
-        if (!active) return;
-        setError(
-          requestError.response?.data?.message ||
-            "Unable to load dashboard data."
-        );
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadDashboard();
-
+    API.get("/dashboard/overview")
+      .then((response) => {
+        if (active) setData(response.data);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.response?.data?.message || "Unable to load the clinic dashboard.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, [refreshProfile, user]);
+  }, []);
 
-  const displayName = useMemo(() => {
-    if (!user) return "Staff";
-    return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || "Staff";
-  }, [user]);
+  const summary = data?.summary;
+  const canViewBilling = user?.role === "admin" || canAny(["billing.read", "billing.invoices.view"]);
 
   return (
-    <main className="min-h-screen bg-zinc-50 text-zinc-950">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="min-w-0">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-teal-600 text-white">
-                <Activity className="size-5" />
+    <AppShell>
+      {loading ? (
+        <DashboardSkeleton />
+      ) : (
+        <div className="space-y-6">
+          {isWelcome && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3.5 text-sm text-teal-900">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="size-5 shrink-0 text-teal-600" />
+                <div>
+                  <p className="font-semibold">Welcome to {data?.clinic?.name || user?.tenant?.name || "your clinic workspace"}!</p>
+                  <p className="text-xs text-teal-800">
+                    Your main branch, default staff roles, and free trial are active. Register your first patient or invite staff to begin.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h1 className="text-lg font-semibold leading-6">
-                  EyeClinic Dashboard
-                </h1>
-                <p className="text-sm text-zinc-500">
-                  {displayName}
-                  {user?.role ? ` · ${user.role}` : ""}
-                </p>
+              <div className="flex gap-2">
+                <Button asChild size="sm">
+                  <Link href="/patients/new">Register patient</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/staff/new">Add staff</Link>
+                </Button>
               </div>
             </div>
-          </div>
+          )}
 
-          <Button type="button" variant="outline" onClick={logout}>
-            <LogOut className="size-4" />
-            Logout
-          </Button>
-        </div>
-      </header>
+          <section className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-zinc-950">
+                {greeting()}, {user?.firstName || "Doctor"}
+              </h1>
+              <p className="mt-1 text-sm text-zinc-500">
+                Operational overview for <span className="font-medium text-zinc-700">{data?.clinic?.name || user?.tenant?.name || "your clinic"}</span>
+                {user?.currentBranch?.name ? ` · ${user.currentBranch.name}` : ""}.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <time className="text-xs font-medium text-zinc-500 sm:text-sm">{todayLabel()}</time>
+              <Button type="button" variant="outline" size="sm" onClick={load}>
+                <RefreshCw className="size-3.5" />
+                Refresh
+              </Button>
+            </div>
+          </section>
 
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        {error ? (
-          <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        ) : null}
-
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {statCards.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <Card key={item.key} className="rounded-lg">
-                <CardHeader className="flex-row items-center justify-between">
-                  <CardTitle>{item.title}</CardTitle>
-                  <Icon className="size-5 text-teal-700" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-semibold tracking-normal">
-                    {loading ? "..." : item.getValue(stats)}
-                  </div>
-                  <p className="mt-1 text-sm text-zinc-500">
-                    {loading ? "Loading" : item.getDetail(stats)}
-                  </p>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </section>
-
-        <section className="mt-6 grid gap-4 lg:grid-cols-[1.3fr_0.7fr]">
-          <Card className="rounded-lg">
-            <CardHeader>
-              <CardTitle>Today&apos;s Appointments</CardTitle>
-              <CardDescription>
-                Current schedule from the clinic API
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-hidden rounded-lg border">
-                <table className="w-full text-sm">
-                  <thead className="bg-zinc-100 text-left text-zinc-600">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Patient</th>
-                      <th className="px-4 py-3 font-medium">Doctor</th>
-                      <th className="px-4 py-3 font-medium">Time</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y bg-white">
-                    {(recent?.todaysAppointments ?? []).length ? (
-                      recent.todaysAppointments.map((appointment) => (
-                        <tr key={appointment._id}>
-                          <td className="px-4 py-3">
-                            {appointment.patient?.firstName}{" "}
-                            {appointment.patient?.lastName}
-                          </td>
-                          <td className="px-4 py-3">
-                            Dr. {appointment.doctor?.firstName}{" "}
-                            {appointment.doctor?.lastName}
-                          </td>
-                          <td className="px-4 py-3">{appointment.time}</td>
-                          <td className="px-4 py-3">
-                            <Badge variant="outline">
-                              {appointment.status}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td
-                          className="px-4 py-8 text-center text-zinc-500"
-                          colSpan={4}
-                        >
-                          {loading
-                            ? "Loading appointments..."
-                            : "No appointments for today."}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+          {error ? (
+            <section className="rounded-xl border border-rose-200 bg-rose-50 p-5">
+              <p className="font-semibold text-rose-900">Dashboard unavailable</p>
+              <p className="mt-1 text-sm text-rose-700">{error}</p>
+              <div className="mt-4 flex gap-2">
+                <Button variant="outline" size="sm" onClick={load}>Retry</Button>
+                <Button asChild size="sm">
+                  <Link href="/organization">View subscription</Link>
+                </Button>
               </div>
-            </CardContent>
-          </Card>
+            </section>
+          ) : (
+            <>
+              <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <StatCard
+                  title="Total Patients"
+                  value={summary?.patients.total ?? 0}
+                  detail={`${summary?.patients.newThisMonth ?? 0} new this month`}
+                  icon={Users}
+                  tone="teal"
+                />
+                <StatCard
+                  title="Today's Appointments"
+                  value={summary?.appointments.today ?? 0}
+                  detail={`${summary?.appointments.pending ?? 0} pending · ${summary?.appointments.waiting ?? 0} waiting`}
+                  icon={CalendarCheck2}
+                  tone="blue"
+                />
+                <StatCard
+                  title="Active Staff"
+                  value={summary?.staff.active ?? 0}
+                  detail={`${summary?.staff.doctors ?? 0} doctor${summary?.staff.doctors === 1 ? "" : "s"}`}
+                  icon={Stethoscope}
+                  tone="violet"
+                />
+                {canViewBilling ? (
+                  <>
+                    <StatCard
+                      title="Today's Revenue"
+                      value={money(summary?.revenue.today)}
+                      detail="Payments collected today"
+                      icon={CircleDollarSign}
+                      tone="emerald"
+                    />
+                    <StatCard
+                      title="Outstanding Balance"
+                      value={money(summary?.revenue.outstandingBalance)}
+                      detail={`${summary?.revenue.unpaidInvoices ?? 0} unpaid invoice${summary?.revenue.unpaidInvoices === 1 ? "" : "s"}`}
+                      icon={ReceiptText}
+                      tone="rose"
+                    />
+                  </>
+                ) : null}
+                <StatCard
+                  title="Today's Walk-ins"
+                  value={summary?.appointments.walkIns ?? 0}
+                  detail="Same-day queue entries"
+                  icon={Clock3}
+                  tone="amber"
+                />
+              </section>
 
-          <Card className="rounded-lg">
-            <CardHeader>
-              <CardTitle>Recent Patients</CardTitle>
-              <CardDescription>Latest registrations</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {(recent?.patients ?? []).length ? (
-                recent.patients.map((patient) => (
-                  <div
-                    key={patient._id}
-                    className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">
-                        {patient.firstName} {patient.lastName}
-                      </p>
-                      <p className="text-sm text-zinc-500">{patient.phone}</p>
-                    </div>
-                    <span className="shrink-0 text-xs text-zinc-500">
-                      {formatDate(patient.createdAt)}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="rounded-lg border px-3 py-8 text-center text-sm text-zinc-500">
-                  {loading ? "Loading patients..." : "No patients yet."}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        </section>
-      </div>
-    </main>
+              <QuickActions />
+
+              <section className="grid gap-4 xl:grid-cols-[2fr_1fr]">
+                <AppointmentsTable appointments={data?.todaysAppointments} />
+                <RecentPatients patients={data?.recentPatients} />
+              </section>
+
+              <section className="grid gap-4 xl:grid-cols-[1fr_2fr]">
+                <AlertsPanel alerts={data?.alerts} />
+                <div className="xl:col-span-1">
+                  <DashboardCharts analytics={data?.analytics} />
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      )}
+    </AppShell>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-zinc-50" />}>
+      <DashboardContent />
+    </Suspense>
   );
 }

@@ -1,0 +1,13 @@
+import { Router } from "express";
+import { protect, requirePermission } from "../middlewares/auth.middleware.js";
+import { listRoles, listPermissions, getRole, createRole, updateRole, deleteRole, assignRole, myPermissions } from "../controllers/rbac.controller.js";
+const router = Router();
+router.get("/permissions", protect, requirePermission("roles.view"), listPermissions);
+router.get("/me/permissions", protect, myPermissions);
+router.get("/", protect, requirePermission("roles.view"), listRoles);
+router.post("/", protect, requirePermission("roles.create"), createRole);
+router.patch("/assign/:userId", protect, requirePermission("roles.assign"), assignRole);
+router.get("/:id", protect, requirePermission("roles.view"), getRole);
+router.patch("/:id", protect, requirePermission("roles.update"), updateRole);
+router.delete("/:id", protect, requirePermission("roles.delete"), deleteRole);
+export default router;

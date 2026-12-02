@@ -1,0 +1,17 @@
+import { Router } from "express";
+import { protect, requirePermission } from "../middlewares/auth.middleware.js";
+import { summary, trend, outstanding, providers, exportCsv, operationalReport, listAudit } from "../controllers/report.controller.js";
+const router = Router();
+router.get("/operations", protect, requirePermission("report.read"), operationalReport);
+router.get("/summary", protect, requirePermission("reports.view"), summary);
+router.get("/patients", protect, requirePermission("reports.patients.view"), (req, res) => { req.params.type = "patients"; return trend(req, res); });
+router.get("/appointments", protect, requirePermission("reports.appointments.view"), (req, res) => { req.params.type = "appointments"; return trend(req, res); });
+router.get("/clinical", protect, requirePermission("reports.clinical.view"), (req, res) => { req.params.type = "clinical"; return trend(req, res); });
+router.get("/revenue", protect, requirePermission("reports.financial.view"), (req, res) => { req.params.type = "revenue"; return trend(req, res); });
+router.get("/outstanding", protect, requirePermission("reports.outstanding.view"), outstanding);
+router.get("/optical", protect, requirePermission("reports.optical.view"), (req, res) => { req.params.type = "optical"; return trend(req, res); });
+router.get("/inventory", protect, requirePermission("reports.inventory.view"), (req, res) => { req.params.type = "inventory"; return trend(req, res); });
+router.get("/providers", protect, requirePermission("reports.providers.view"), providers);
+router.get("/export/csv", protect, requirePermission("reports.export"), exportCsv);
+router.get("/audit", protect, requirePermission("audit.read"), listAudit);
+export default router;

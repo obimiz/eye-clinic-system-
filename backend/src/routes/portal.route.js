@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { createAccount, login, logout, protectPortal, summary } from "../controllers/portal.controller.js";
+import { protect, restrictTo } from "../middlewares/auth.middleware.js";
+import { portalLoginLimiter } from "../middlewares/rateLimiter.middleware.js";
+const router=Router();
+router.post("/accounts",protect,restrictTo("admin"),createAccount);
+router.post("/login",portalLoginLimiter,login);
+router.post("/logout",logout);
+router.get("/summary",protectPortal,summary);
+export default router;

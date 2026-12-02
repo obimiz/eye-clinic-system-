@@ -1,0 +1,51 @@
+services:
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - eyeclinic-data:/data/db
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 8000
+      MONGODB_URI: mongodb://mongodb:27017/eye-clinic
+      FRONTEND_URL: http://localhost:3000
+      CLINIC_TIMEZONE: Africa/Lagos
+      COOKIE_SECURE: "false"
+      COOKIE_SAME_SITE: lax
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET}
+      FLW_SECRET_KEY: ${FLW_SECRET_KEY:-}
+      FLW_SECRET_HASH: ${FLW_SECRET_HASH:-}
+      FLW_REDIRECT_URL: ${FLW_REDIRECT_URL:-http://localhost:3000/organization}
+      FLW_STARTER_MONTHLY_KOBO: ${FLW_STARTER_MONTHLY_KOBO:-}
+      FLW_STARTER_MONTHLY_PLAN_ID: ${FLW_STARTER_MONTHLY_PLAN_ID:-}
+      FLW_STARTER_YEARLY_KOBO: ${FLW_STARTER_YEARLY_KOBO:-}
+      FLW_STARTER_YEARLY_PLAN_ID: ${FLW_STARTER_YEARLY_PLAN_ID:-}
+      FLW_PROFESSIONAL_MONTHLY_KOBO: ${FLW_PROFESSIONAL_MONTHLY_KOBO:-}
+      FLW_PROFESSIONAL_MONTHLY_PLAN_ID: ${FLW_PROFESSIONAL_MONTHLY_PLAN_ID:-}
+      FLW_PROFESSIONAL_YEARLY_KOBO: ${FLW_PROFESSIONAL_YEARLY_KOBO:-}
+      FLW_PROFESSIONAL_YEARLY_PLAN_ID: ${FLW_PROFESSIONAL_YEARLY_PLAN_ID:-}
+      FLW_ENTERPRISE_MONTHLY_KOBO: ${FLW_ENTERPRISE_MONTHLY_KOBO:-}
+      FLW_ENTERPRISE_MONTHLY_PLAN_ID: ${FLW_ENTERPRISE_MONTHLY_PLAN_ID:-}
+      FLW_ENTERPRISE_YEARLY_KOBO: ${FLW_ENTERPRISE_YEARLY_KOBO:-}
+      FLW_ENTERPRISE_YEARLY_PLAN_ID: ${FLW_ENTERPRISE_YEARLY_PLAN_ID:-}
+    ports: ["8000:8000"]
+    depends_on: [mongodb]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    depends_on: [backend]
+volumes:
+  eyeclinic-data:

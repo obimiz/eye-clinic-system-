@@ -1,26 +1,42 @@
 import nodemailer from "nodemailer";
- 
+import { getSmtpConfig } from "../config/env.js";
+
+class SmtpConfigurationError extends Error {
+  constructor(missing) {
+    super(
+      `Password reset email service is not configured (missing: ${missing.join(", ")}). Configure SMTP settings in backend/.env.`
+    );
+    this.name = "SmtpConfigurationError";
+    this.code = "SMTP_NOT_CONFIGURED";
+    this.statusCode = 503;
+  }
+}
+
 const sendEmail = async ({ to, subject, html }) => {
+  const smtp = getSmtpConfig();
+  if (!smtp.configured) {
+    throw new SmtpConfigurationError(smtp.missing);
+  }
+
   const transporter = nodemailer.createTransport({
-    host: process.env.EMAIL_HOST,
-    port: process.env.EMAIL_PORT,
-    secure: false,
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
     auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
+      user: smtp.user,
+      pass: smtp.pass,
     },
   });
- 
-  const mailOptions = {
-    from: process.env.EMAIL_FROM,
+
+  await transporter.sendMail({
+    from: smtp.from,
     to,
     subject,
     html,
-  };
- 
-  await transporter.sendMail(mailOptions);
+  });
 };
- 
+
+export { SmtpConfigurationError };
 export default sendEmail;
  
  

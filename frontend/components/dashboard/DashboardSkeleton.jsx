@@ -1,0 +1,2 @@
+const Pulse = ({ className }) => <div className={`animate-pulse rounded-lg bg-zinc-200 ${className}`}/>;
+export default function DashboardSkeleton(){return <div className="space-y-5"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({length:6},(_,i)=><Pulse key={i} className="h-32"/>)}</div><Pulse className="h-28"/><div className="grid gap-4 xl:grid-cols-3"><Pulse className="h-64 xl:col-span-2"/><Pulse className="h-64"/></div><div className="grid gap-4 xl:grid-cols-3">{Array.from({length:3},(_,i)=><Pulse key={i} className="h-64"/>)}</div></div>}

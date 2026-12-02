@@ -1,0 +1,17 @@
+import { Router } from "express";
+import { createInvoice, listInvoices, getInvoice, addPayment, getPayment, listServices, createService, updateService, reversePayment, voidInvoice, printInvoice, printReceipt } from "../controllers/billing.controller.js";
+import { protect, requirePermission } from "../middlewares/auth.middleware.js";
+const router=Router();
+router.get("/",protect,requirePermission("billing.read"),listInvoices);
+router.get("/services", protect, requirePermission("billing.read"), listServices);
+router.post("/services", protect, requirePermission("billing.write"), createService);
+router.patch("/services/:id", protect, requirePermission("billing.write"), updateService);
+router.post("/",protect,requirePermission("billing.write"),createInvoice);
+router.get("/:id/print", protect, requirePermission("billing.read"), printInvoice);
+router.get("/:id/payments/:paymentId/receipt", protect, requirePermission("billing.read"), printReceipt);
+router.get("/payments/:id", protect, requirePermission("billing.read"), getPayment);
+router.get("/:id",protect,requirePermission("billing.read"),getInvoice);
+router.post("/:id/payments",protect,requirePermission("billing.write"),addPayment);
+router.patch("/:invoiceId/payments/:paymentId/reverse", protect, requirePermission("billing.write"), reversePayment);
+router.patch("/:id/void", protect, requirePermission("billing.write"), voidInvoice);
+export default router;

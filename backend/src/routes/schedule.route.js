@@ -5,13 +5,13 @@ import {
   addDayOff,
   getAllSchedules,
 } from "../controllers/schedule.controller.js";
-import { protect, restrictTo } from "../middlewares/auth.middleware.js";
+import { protect, requirePermission, restrictTo } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
 router.post("/set", protect, restrictTo("admin"), setDoctorSchedule);
-router.get("/all", protect, getAllSchedules);
-router.get("/:doctorId", protect, getDoctorSchedule);
+router.get("/all", protect, requirePermission("appointment.read"), getAllSchedules);
+router.get("/:doctorId", protect, requirePermission("appointment.read"), getDoctorSchedule);
 router.post("/:doctorId/day-off", protect, restrictTo("admin"), addDayOff);
 
 export default router;

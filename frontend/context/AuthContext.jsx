@@ -1,102 +1,128 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import authService from "@/lib/authService";
+import { isPublicPath } from "@/lib/api";
 
 export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const skipClinicBootstrap = isPublicPath(pathname);
 
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [authLoading, setAuthLoading] = useState(false); // 👈 login state
+  const [checkedSession, setCheckedSession] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
 
-  // 🔁 Load from localStorage on mount
-  useEffect(() => {
-    try {
-      const storedToken = localStorage.getItem("token");
-      const storedUser = localStorage.getItem("user");
+  const loginInFlightRef = useRef(false);
+  const profileInFlightRef = useRef(null);
+  const userRef = useRef(null);
 
-      if (storedToken && storedUser) {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
+  const persistSession = useCallback((nextUser) => {
+    userRef.current = nextUser;
+    if (typeof window !== "undefined") {
+      if (nextUser) localStorage.setItem("user", JSON.stringify(nextUser));
+      else localStorage.removeItem("user");
     }
+    setUser(nextUser);
   }, []);
 
-  const login = async (email, password) => {
-    setAuthLoading(true); // 👈 start login loading
+  const login = useCallback(async (email, password) => {
+    if (loginInFlightRef.current) return null;
+    loginInFlightRef.current = true;
+    setAuthLoading(true);
 
     try {
-      const res = await fetch("http://localhost:4000/api/v1/users/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || "Login failed");
-      }
-
-      // Save to localStorage
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-
-      // Wait for confirmation from localStorage (important step you asked for)
-      const storedToken = localStorage.getItem("token");
-      const storedUser = localStorage.getItem("user");
-
-      if (storedToken && storedUser) {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-
-        // Only now stop loading
-        setAuthLoading(false);
-
-        console.log("Login successful");
-
-        // Now navigate AFTER state + storage confirmation
-        router.push("/dashboard");
+      const data = await authService.login(email, password);
+      persistSession(data.user);
+      setCheckedSession(true);
+      if (data.user?.mustChangePassword) {
+        router.push("/change-password?required=1");
+      } else if (data.user?.tenant?.status === "suspended") {
+        router.push("/organization");
       } else {
-        throw new Error("Auth storage failed");
+        router.push("/dashboard");
       }
-
       return data;
     } catch (error) {
-      setAuthLoading(false);
-      console.error("Login error:", error.message);
       throw error;
+    } finally {
+      loginInFlightRef.current = false;
+      setAuthLoading(false);
     }
-  };
+  }, [persistSession, router]);
 
-  const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    setToken(null);
-    setUser(null);
+  const refreshProfile = useCallback(async () => {
+    if (typeof window === "undefined") return null;
+    if (profileInFlightRef.current) return profileInFlightRef.current;
+
+    setCheckedSession(false);
+    const request = authService.getProfile()
+      .then((data) => {
+        persistSession(data.user);
+        return data.user;
+      })
+      .finally(() => {
+        profileInFlightRef.current = null;
+        setCheckedSession(true);
+      });
+
+    profileInFlightRef.current = request;
+    return request;
+  }, [persistSession]);
+
+  useEffect(() => {
+    if (skipClinicBootstrap || userRef.current) {
+      return undefined;
+    }
+
+    let active = true;
+    const request = profileInFlightRef.current || authService.getProfile();
+    profileInFlightRef.current = request;
+
+    request
+      .then((data) => {
+        if (!active) return;
+        persistSession(data.user);
+      })
+      .catch(() => {
+        if (active) persistSession(null);
+      })
+      .finally(() => {
+        profileInFlightRef.current = null;
+        if (active) setCheckedSession(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [skipClinicBootstrap, persistSession]);
+
+  const loading = skipClinicBootstrap ? false : !user && !checkedSession;
+
+  const logout = useCallback(async () => {
+    try {
+      await authService.logout();
+    } catch {
+      /* local logout still completes */
+    }
+    persistSession(null);
+    setCheckedSession(true);
     router.push("/login");
-  };
+  }, [persistSession, router]);
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        token,
-        loading,       // initial app loading
-        authLoading,   // login loading
+        loading,
+        authLoading,
         login,
         logout,
-        isAuthenticated: !!token,
+        refreshProfile,
+        isAuthenticated: !!user,
       }}
     >
       {children}
